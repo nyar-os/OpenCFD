@@ -1042,8 +1042,8 @@ fn summarize(mesh: &crate::mesh::Mesh, value: impl Fn(usize) -> f64) -> Option<F
     };
     let mut sum = 0.0;
     let mut square_sum = 0.0;
-    for index in 0..mesh.pressure_count() {
-        if mesh.solid[index] {
+    for (index, solid) in mesh.solid.iter().enumerate().take(mesh.pressure_count()) {
+        if *solid {
             continue;
         }
         let sample = value(index);

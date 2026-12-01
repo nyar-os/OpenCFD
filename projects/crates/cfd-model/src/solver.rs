@@ -4325,10 +4325,10 @@ pub fn reynolds_number(model: &Model) -> ReynoldsNumber {
     ReynoldsNumber {
         density: model.fluid.density,
         dynamic_viscosity: viscosity,
-        kinematic_viscosity: viscous.then(|| viscosity / model.fluid.density),
+        kinematic_viscosity: viscous.then_some(viscosity / model.fluid.density),
         velocity,
         length,
-        reynolds: viscous.then(|| model.fluid.density * velocity * length / viscosity),
+        reynolds: viscous.then_some(model.fluid.density * velocity * length / viscosity),
         velocity_source: velocity_source.to_string(),
         length_source: length_source.to_string(),
     }
