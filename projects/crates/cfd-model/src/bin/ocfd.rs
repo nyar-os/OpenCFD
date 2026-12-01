@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use cfd_model::{
-    write_atomic, BoundaryKind, CaseSummary, CfdError, ConvectionScheme, ExportField, ExportFormat,
-    ExportLayout, InletProfile, Obstacle, OpenCfd, OpenCfdOptions, ParticleConfig, ParticleSeed,
-    PorousRegion, Probe, ProfileLine, ScalarSource, Side, SideThermal, SolveOptions, ThermalConfig,
-    TimeScheme, TimeSeries, TransientInlet, TurbulenceModel, ViscosityModel, WallFunction,
-    DEFAULT_PARTICLE_STEPS,
+    write_atomic, BoundaryKind, CaseSummary, CfdError, CfdErrorKind, ConvectionScheme, ExportField,
+    ExportFormat, ExportLayout, InletProfile, Obstacle, OpenCfd, OpenCfdOptions, ParticleConfig,
+    ParticleSeed, PorousRegion, Probe, ProfileLine, ScalarSource, Side, SideThermal, SolveOptions,
+    ThermalConfig, TimeScheme, TimeSeries, TransientInlet, TurbulenceModel, ViscosityModel,
+    WallFunction, DEFAULT_PARTICLE_STEPS,
 };
 
 const USAGE: &str = "\
@@ -78,7 +78,7 @@ fn main() {
         Ok(code) => code,
         Err(error) => {
             let payload = serde_json::to_string_pretty(&error)
-                .unwrap_or_else(|_| format!("{{\"code\":\"{}\"}}", error.code));
+                .unwrap_or_else(|_| format!("{{\"code\":\"{}\"}}", error.code()));
             eprintln!("{payload}");
             error.exit_code()
         }
@@ -128,7 +128,7 @@ fn dispatch(args: &[String]) -> Result<i32, CfdError> {
         "3d" | "threeD" => Err(not_implemented("three-dimensional flow")),
         "import" => Err(not_implemented("external format import")),
         other => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("unknown command `{other}`; run --help for usage"),
         )),
     }
@@ -142,16 +142,16 @@ fn subcommand(args: &[String], expected: &str, group: &str) -> Result<i32, CfdEr
             ("reference", "set") => reference_set(&args[2..]),
             ("buoyancy", "set") => buoyancy_set(&args[2..]),
             _ => Err(CfdError::new(
-                "cli/unknown-command",
+                CfdErrorKind::CliUnknownCommand,
                 format!("unknown command `{group} {action}`"),
             )),
         },
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`{group}` has no subcommand `{other}`; only `{expected}` is supported"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             format!("`{group}` requires a subcommand; only `{expected}` is supported"),
         )),
     }
@@ -261,33 +261,33 @@ fn time_command(args: &[String]) -> Result<i32, CfdError> {
         Some("scheme") => match args.get(1).map(String::as_str) {
             Some("set") => time_scheme_set(&args[2..]),
             Some(other) => Err(CfdError::new(
-                "cli/unknown-command",
+                CfdErrorKind::CliUnknownCommand,
                 format!("`time scheme` has no subcommand `{other}`; only set is supported"),
             )),
             None => Err(CfdError::new(
-                "cli/missing-argument",
+                CfdErrorKind::CliMissingArgument,
                 "`time scheme` requires a subcommand; only set is supported",
             )),
         },
         Some("adaptive") => match args.get(1).map(String::as_str) {
             Some("set") => time_adaptive_set(&args[2..]),
             Some(other) => Err(CfdError::new(
-                "cli/unknown-command",
+                CfdErrorKind::CliUnknownCommand,
                 format!("`time adaptive` has no subcommand `{other}`; only set is supported"),
             )),
             None => Err(CfdError::new(
-                "cli/missing-argument",
+                CfdErrorKind::CliMissingArgument,
                 "`time adaptive` requires a subcommand; only set is supported",
             )),
         },
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!(
                 "`time` has no subcommand `{other}`; only set, scheme and adaptive are supported"
             ),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`time` requires a subcommand; only set, scheme and adaptive are supported",
         )),
     }
@@ -339,7 +339,7 @@ fn time_adaptive_set(args: &[String]) -> Result<i32, CfdError> {
     } else {
         let cfl = raw.parse::<f64>().map_err(|_| {
             CfdError::new(
-                "cli/invalid-number",
+                CfdErrorKind::CliInvalidNumber,
                 format!("--cfl must be a number in (0, 1] or `off`, got `{raw}`"),
             )
         })?;
@@ -362,20 +362,20 @@ fn boundary_command(args: &[String]) -> Result<i32, CfdError> {
         Some("profile") => match args.get(1).map(String::as_str) {
             Some("set") => boundary_profile_set(&args[2..]),
             Some(other) => Err(CfdError::new(
-                "cli/unknown-command",
+                CfdErrorKind::CliUnknownCommand,
                 format!("`boundary profile` has no subcommand `{other}`; only set is supported"),
             )),
             None => Err(CfdError::new(
-                "cli/missing-argument",
+                CfdErrorKind::CliMissingArgument,
                 "`boundary profile` requires a subcommand; only set is supported",
             )),
         },
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`boundary` has no subcommand `{other}`; use set, list, reset or profile"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`boundary` requires a subcommand; use set, list, reset or profile",
         )),
     }
@@ -388,7 +388,7 @@ fn boundary_list(args: &[String]) -> Result<i32, CfdError> {
     let boundaries = session.boundary_list();
     let json = serde_json::to_string_pretty(&boundaries).map_err(|error| {
         CfdError::new(
-            "document/serialize",
+            CfdErrorKind::DocumentSerialize,
             format!("cannot serialize boundaries: {error}"),
         )
     })?;
@@ -479,7 +479,7 @@ fn reference_set(args: &[String]) -> Result<i32, CfdError> {
     let length = number(&parsed, "--length")?;
     if velocity.is_none() && area.is_none() && length.is_none() {
         return Err(CfdError::new(
-            "cli/missing-option",
+            CfdErrorKind::CliMissingOption,
             "reference set needs at least one of --velocity, --area or --length",
         ));
     }
@@ -502,14 +502,12 @@ fn obstacle_command(args: &[String]) -> Result<i32, CfdError> {
         Some("update") => obstacle_update(&args[1..]),
         Some("list") => obstacle_list(&args[1..]),
         Some("remove") => obstacle_remove(&args[1..]),
-        Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+        Some(other) => Err(CfdError::new(CfdErrorKind::CliUnknownCommand,
             format!(
                 "`obstacle` has no subcommand `{other}`; only add, update, remove and list are supported"
             ),
         )),
-        None => Err(CfdError::new(
-            "cli/missing-argument",
+        None => Err(CfdError::new(CfdErrorKind::CliMissingArgument,
             "`obstacle` requires a subcommand; only add, update, remove and list are supported",
         )),
     }
@@ -611,7 +609,7 @@ fn parse_obstacle(parsed: &Parsed) -> Result<Obstacle, CfdError> {
             r: required_number(parsed, "--r")?,
         }),
         other => Err(CfdError::new(
-            "cli/invalid-obstacle-kind",
+            CfdErrorKind::CliInvalidObstacleKind,
             format!("unknown obstacle kind `{other}`; only rect and circle are supported"),
         )),
     }
@@ -624,7 +622,7 @@ fn obstacle_list(args: &[String]) -> Result<i32, CfdError> {
     let obstacles = session.obstacle_list();
     let json = serde_json::to_string_pretty(&obstacles).map_err(|error| {
         CfdError::new(
-            "document/serialize",
+            CfdErrorKind::DocumentSerialize,
             format!("cannot serialize obstacles: {error}"),
         )
     })?;
@@ -648,13 +646,13 @@ fn porous_command(args: &[String]) -> Result<i32, CfdError> {
         Some("list") => porous_list(&args[1..]),
         Some("remove") => porous_remove(&args[1..]),
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!(
                 "`porous` has no subcommand `{other}`; only add, remove and list are supported"
             ),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`porous` requires a subcommand; only add, remove and list are supported",
         )),
     }
@@ -708,7 +706,7 @@ fn porous_list(args: &[String]) -> Result<i32, CfdError> {
     let regions = session.porous_list();
     let json = serde_json::to_string_pretty(&regions).map_err(|error| {
         CfdError::new(
-            "document/serialize",
+            CfdErrorKind::DocumentSerialize,
             format!("cannot serialize porous regions: {error}"),
         )
     })?;
@@ -735,22 +733,22 @@ fn wall_command(args: &[String]) -> Result<i32, CfdError> {
             Some("set") => wall_function_set(&args[2..]),
             Some("clear") => wall_function_clear(&args[2..]),
             Some(other) => Err(CfdError::new(
-                "cli/unknown-command",
+                CfdErrorKind::CliUnknownCommand,
                 format!(
                     "`wall function` has no subcommand `{other}`; only set and clear are supported"
                 ),
             )),
             None => Err(CfdError::new(
-                "cli/missing-argument",
+                CfdErrorKind::CliMissingArgument,
                 "`wall function` requires a subcommand; only set and clear are supported",
             )),
         },
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`wall` has no subcommand `{other}`; only function is supported"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`wall` requires a subcommand; only function is supported",
         )),
     }
@@ -797,11 +795,11 @@ fn probe_command(args: &[String]) -> Result<i32, CfdError> {
         Some("list") => probe_list(&args[1..]),
         Some("clear") => probe_clear(&args[1..]),
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`probe` has no subcommand `{other}`; use add, update, remove, list or clear"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`probe` requires a subcommand; use add, update, remove, list or clear",
         )),
     }
@@ -864,7 +862,7 @@ fn probe_list(args: &[String]) -> Result<i32, CfdError> {
     let probes = session.probe_list();
     let json = serde_json::to_string_pretty(&probes).map_err(|error| {
         CfdError::new(
-            "document/serialize",
+            CfdErrorKind::DocumentSerialize,
             format!("cannot serialize probes: {error}"),
         )
     })?;
@@ -888,20 +886,20 @@ fn inlet_command(args: &[String]) -> Result<i32, CfdError> {
             Some("list") => inlet_series_list(&args[2..]),
             Some("clear") => inlet_series_clear(&args[2..]),
             Some(other) => Err(CfdError::new(
-                "cli/unknown-command",
+                CfdErrorKind::CliUnknownCommand,
                 format!("`inlet series` has no subcommand `{other}`; use set, list or clear"),
             )),
             None => Err(CfdError::new(
-                "cli/missing-argument",
+                CfdErrorKind::CliMissingArgument,
                 "`inlet series` requires a subcommand; use set, list or clear",
             )),
         },
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`inlet` has no subcommand `{other}`; only series is supported"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`inlet` requires a subcommand; only series is supported",
         )),
     }
@@ -972,19 +970,19 @@ fn parse_series(value: &str) -> Result<TimeSeries, CfdError> {
     for pair in value.split(',').filter(|pair| !pair.is_empty()) {
         let (time, sample) = pair.split_once(':').ok_or_else(|| {
             CfdError::new(
-                "cli/invalid-time-series",
+                CfdErrorKind::CliInvalidTimeSeries,
                 format!("time-series sample `{pair}` must use `time:value`"),
             )
         })?;
         times.push(time.parse::<f64>().map_err(|_| {
             CfdError::new(
-                "cli/invalid-time-series",
+                CfdErrorKind::CliInvalidTimeSeries,
                 format!("time-series time `{time}` is not a number"),
             )
         })?);
         values.push(sample.parse::<f64>().map_err(|_| {
             CfdError::new(
-                "cli/invalid-time-series",
+                CfdErrorKind::CliInvalidTimeSeries,
                 format!("time-series value `{sample}` is not a number"),
             )
         })?);
@@ -998,12 +996,10 @@ fn scalar_command(args: &[String]) -> Result<i32, CfdError> {
     match args.first().map(String::as_str) {
         Some("set") => scalar_set(&args[1..]),
         Some("source") => scalar_source_command(&args[1..]),
-        Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+        Some(other) => Err(CfdError::new(CfdErrorKind::CliUnknownCommand,
             format!("`scalar` has no subcommand `{other}`; use `set`, `source add`, `source list` or `source clear`"),
         )),
-        None => Err(CfdError::new(
-            "cli/missing-argument",
+        None => Err(CfdError::new(CfdErrorKind::CliMissingArgument,
             "`scalar` requires a subcommand; use `set`, `source add`, `source list` or `source clear`",
         )),
     }
@@ -1015,11 +1011,11 @@ fn scalar_source_command(args: &[String]) -> Result<i32, CfdError> {
         Some("list") => scalar_source_list(&args[1..]),
         Some("clear") => scalar_source_clear(&args[1..]),
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`scalar source` has no subcommand `{other}`; use add, list or clear"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`scalar source` requires a subcommand; use add, list or clear",
         )),
     }
@@ -1133,11 +1129,11 @@ fn convection_command(args: &[String]) -> Result<i32, CfdError> {
     match args.first().map(String::as_str) {
         Some("set") => convection_set(&args[1..]),
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`convection` has no subcommand `{other}`; only set is supported"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`convection` requires a subcommand; only set is supported",
         )),
     }
@@ -1160,13 +1156,13 @@ fn convection_set(args: &[String]) -> Result<i32, CfdError> {
 fn pressure_command(args: &[String]) -> Result<i32, CfdError> {
     if args.first().map(String::as_str) != Some("gradient") {
         return Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             "`pressure` needs the `gradient` subcommand",
         ));
     }
     if args.get(1).map(String::as_str) != Some("set") {
         return Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             "`pressure gradient` needs the `set` subcommand",
         ));
     }
@@ -1194,11 +1190,11 @@ fn turbulence_command(args: &[String]) -> Result<i32, CfdError> {
     match args.first().map(String::as_str) {
         Some("set") => turbulence_set(&args[1..]),
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`turbulence` has no subcommand `{other}`; only set is supported"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`turbulence` requires a subcommand; only set is supported",
         )),
     }
@@ -1240,11 +1236,11 @@ fn heat_command(args: &[String]) -> Result<i32, CfdError> {
     match args.first().map(String::as_str) {
         Some("set") => heat_set(&args[1..]),
         Some(other) => Err(CfdError::new(
-            "cli/unknown-command",
+            CfdErrorKind::CliUnknownCommand,
             format!("`heat` has no subcommand `{other}`; only set is supported"),
         )),
         None => Err(CfdError::new(
-            "cli/missing-argument",
+            CfdErrorKind::CliMissingArgument,
             "`heat` requires a subcommand; only set is supported",
         )),
     }
@@ -1346,7 +1342,7 @@ fn quality(args: &[String]) -> Result<i32, CfdError> {
     let report = session.mesh_quality()?;
     let json = serde_json::to_string_pretty(&report).map_err(|error| {
         CfdError::new(
-            "document/serialize",
+            CfdErrorKind::DocumentSerialize,
             format!("cannot serialize the mesh quality report: {error}"),
         )
     })?;
@@ -1361,7 +1357,7 @@ fn reynolds(args: &[String]) -> Result<i32, CfdError> {
     let report = session.reynolds()?;
     let json = serde_json::to_string_pretty(&report).map_err(|error| {
         CfdError::new(
-            "document/serialize",
+            CfdErrorKind::DocumentSerialize,
             format!("cannot serialize the Reynolds number report: {error}"),
         )
     })?;
@@ -1376,7 +1372,7 @@ fn stability(args: &[String]) -> Result<i32, CfdError> {
     let report = session.stability()?;
     let json = serde_json::to_string_pretty(&report).map_err(|error| {
         CfdError::new(
-            "document/serialize",
+            CfdErrorKind::DocumentSerialize,
             format!("cannot serialize the stability report: {error}"),
         )
     })?;
@@ -1445,7 +1441,7 @@ fn solve_command(args: &[String]) -> Result<i32, CfdError> {
     }
     let json = serde_json::to_string_pretty(&report).map_err(|error| {
         CfdError::new(
-            "document/serialize",
+            CfdErrorKind::DocumentSerialize,
             format!("cannot serialize report: {error}"),
         )
     })?;
@@ -1495,7 +1491,7 @@ fn export(args: &[String]) -> Result<i32, CfdError> {
             let samples = match parsed.options.get("--samples") {
                 Some(raw) => raw.parse::<usize>().map_err(|_| {
                     CfdError::new(
-                        "cli/invalid-number",
+                        CfdErrorKind::CliInvalidNumber,
                         format!("value `{raw}` of `--samples` is not a positive integer"),
                     )
                 })?,
@@ -1520,7 +1516,7 @@ fn export(args: &[String]) -> Result<i32, CfdError> {
                 Some(raw) => {
                     let steps = raw.parse::<usize>().map_err(|_| {
                         CfdError::new(
-                            "cli/invalid-number",
+                            CfdErrorKind::CliInvalidNumber,
                             format!(
                                 "value `{raw}` of `--particle-steps` is not a positive integer"
                             ),
@@ -1528,7 +1524,7 @@ fn export(args: &[String]) -> Result<i32, CfdError> {
                     })?;
                     if steps == 0 {
                         return Err(CfdError::new(
-                            "cli/invalid-number",
+                            CfdErrorKind::CliInvalidNumber,
                             "`--particle-steps` must be greater than 0",
                         ));
                     }
@@ -1581,7 +1577,7 @@ fn profile_line(raw: &str) -> Result<ProfileLine, CfdError> {
     let parts: Vec<&str> = raw.split(',').collect();
     if parts.len() != 4 {
         return Err(CfdError::new(
-            "cli/invalid-line",
+            CfdErrorKind::CliInvalidLine,
             format!("profile line `{raw}` must look like `x0,y0,x1,y1`"),
         ));
     }
@@ -1589,7 +1585,7 @@ fn profile_line(raw: &str) -> Result<ProfileLine, CfdError> {
     for (position, part) in parts.iter().enumerate() {
         values[position] = part.trim().parse::<f64>().map_err(|_| {
             CfdError::new(
-                "cli/invalid-line",
+                CfdErrorKind::CliInvalidLine,
                 format!("profile line coordinate `{}` is not a number", part.trim()),
             )
         })?;
@@ -1603,19 +1599,19 @@ fn particle_seeds(raw: &str) -> Result<Vec<ParticleSeed>, CfdError> {
     for part in raw.split(';').filter(|part| !part.trim().is_empty()) {
         let (x, y) = part.split_once(',').ok_or_else(|| {
             CfdError::new(
-                "cli/invalid-seed",
+                CfdErrorKind::CliInvalidSeed,
                 format!("particle seed `{part}` must look like `x,y`"),
             )
         })?;
         let x = x.trim().parse::<f64>().map_err(|_| {
             CfdError::new(
-                "cli/invalid-seed",
+                CfdErrorKind::CliInvalidSeed,
                 format!("particle seed x coordinate `{}` is not a number", x.trim()),
             )
         })?;
         let y = y.trim().parse::<f64>().map_err(|_| {
             CfdError::new(
-                "cli/invalid-seed",
+                CfdErrorKind::CliInvalidSeed,
                 format!("particle seed y coordinate `{}` is not a number", y.trim()),
             )
         })?;
@@ -1625,8 +1621,7 @@ fn particle_seeds(raw: &str) -> Result<Vec<ParticleSeed>, CfdError> {
 }
 
 fn not_implemented(feature: &str) -> CfdError {
-    CfdError::new(
-        "capability/not-implemented",
+    CfdError::new(CfdErrorKind::CapabilityNotImplemented,
         format!("{feature} is not implemented; only two-dimensional, single-phase, incompressible flow and heat transfer (with constant or mixing-length eddy viscosity) are supported"),
     )
 }
@@ -1651,7 +1646,7 @@ fn parse(
             if name.starts_with("--") {
                 if !value_options.contains(&name) {
                     return Err(CfdError::new(
-                        "cli/unknown-option",
+                        CfdErrorKind::CliUnknownOption,
                         format!("unknown option `{name}`"),
                     ));
                 }
@@ -1667,13 +1662,13 @@ fn parse(
             } else if value_options.contains(&argument.as_str()) {
                 let value = args.get(index + 1).ok_or_else(|| {
                     CfdError::new(
-                        "cli/missing-value",
+                        CfdErrorKind::CliMissingValue,
                         format!("`{argument}` is missing a value"),
                     )
                 })?;
                 if value.starts_with("--") {
                     return Err(CfdError::new(
-                        "cli/missing-value",
+                        CfdErrorKind::CliMissingValue,
                         format!("`{argument}` is missing a value"),
                     ));
                 }
@@ -1681,7 +1676,7 @@ fn parse(
                 index += 2;
             } else {
                 return Err(CfdError::new(
-                    "cli/unknown-option",
+                    CfdErrorKind::CliUnknownOption,
                     format!("unknown option `{argument}`"),
                 ));
             }
@@ -1698,13 +1693,18 @@ fn positional<'a>(parsed: &'a Parsed, index: usize, usage: &str) -> Result<&'a s
         .positionals
         .get(index)
         .map(String::as_str)
-        .ok_or_else(|| CfdError::new("cli/missing-argument", format!("missing argument: {usage}")))
+        .ok_or_else(|| {
+            CfdError::new(
+                CfdErrorKind::CliMissingArgument,
+                format!("missing argument: {usage}"),
+            )
+        })
 }
 
 fn required<'a>(parsed: &'a Parsed, name: &str) -> Result<&'a str, CfdError> {
     parsed.options.get(name).map(String::as_str).ok_or_else(|| {
         CfdError::new(
-            "cli/missing-option",
+            CfdErrorKind::CliMissingOption,
             format!("missing required option `{name}`"),
         )
     })
@@ -1717,7 +1717,7 @@ fn number(parsed: &Parsed, name: &str) -> Result<Option<f64>, CfdError> {
         .map(|value| {
             value.parse::<f64>().map_err(|_| {
                 CfdError::new(
-                    "cli/invalid-number",
+                    CfdErrorKind::CliInvalidNumber,
                     format!("value `{value}` of `{name}` is not a valid number"),
                 )
             })
@@ -1728,7 +1728,7 @@ fn number(parsed: &Parsed, name: &str) -> Result<Option<f64>, CfdError> {
 fn required_number(parsed: &Parsed, name: &str) -> Result<f64, CfdError> {
     number(parsed, name)?.ok_or_else(|| {
         CfdError::new(
-            "cli/missing-option",
+            CfdErrorKind::CliMissingOption,
             format!("missing required option `{name}`"),
         )
     })
@@ -1738,7 +1738,7 @@ fn required_usize(parsed: &Parsed, name: &str) -> Result<usize, CfdError> {
     let value = required(parsed, name)?;
     value.parse::<usize>().map_err(|_| {
         CfdError::new(
-            "cli/invalid-number",
+            CfdErrorKind::CliInvalidNumber,
             format!("value `{value}` of `{name}` is not a valid positive integer"),
         )
     })

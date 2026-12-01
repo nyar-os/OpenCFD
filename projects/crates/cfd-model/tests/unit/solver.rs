@@ -348,7 +348,7 @@ fn probe_inside_a_solid_cell_is_rejected() {
         y: 0.95,
     }];
     let error = locate_probes(&mesh, &model).expect_err("solid probe");
-    assert_eq!(error.code, "probe/invalid");
+    assert_eq!(error.code(), "probe/invalid");
 }
 
 #[test]

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::export::{with_extension_or_file, write_atomic};
 use crate::mesh::Mesh;
 use crate::solver::Solution;
-use crate::CfdError;
+use crate::{CfdError, CfdErrorKind};
 
 /// Default number of advection steps of one tracer.
 pub const DEFAULT_PARTICLE_STEPS: usize = 200;
@@ -110,13 +110,13 @@ pub fn trace_particles(
 ) -> Result<Vec<ParticleTrack>, CfdError> {
     if !config.dt.is_finite() || config.dt <= 0.0 {
         return Err(CfdError::new(
-            "particle/invalid",
+            CfdErrorKind::ParticleInvalid,
             "particle dt must be a finite positive number",
         ));
     }
     if config.max_steps == 0 {
         return Err(CfdError::new(
-            "particle/invalid",
+            CfdErrorKind::ParticleInvalid,
             "particle maxSteps must be greater than 0",
         ));
     }
@@ -204,13 +204,13 @@ fn default_seeds(mesh: &Mesh) -> Vec<ParticleSeed> {
 fn validate_seed(mesh: &Mesh, seed: ParticleSeed) -> Result<(), CfdError> {
     if !seed.x.is_finite() || !seed.y.is_finite() {
         return Err(CfdError::new(
-            "particle/invalid",
+            CfdErrorKind::ParticleInvalid,
             "particle seeds must have finite coordinates",
         ));
     }
     if !inside(mesh, seed.x, seed.y) {
         return Err(CfdError::new(
-            "particle/invalid",
+            CfdErrorKind::ParticleInvalid,
             format!(
                 "particle seed ({}, {}) lies outside the {}×{} m domain",
                 seed.x, seed.y, mesh.length_x, mesh.length_y
@@ -219,7 +219,7 @@ fn validate_seed(mesh: &Mesh, seed: ParticleSeed) -> Result<(), CfdError> {
     }
     if solid_at(mesh, seed.x, seed.y) {
         return Err(CfdError::new(
-            "particle/invalid",
+            CfdErrorKind::ParticleInvalid,
             format!(
                 "particle seed ({}, {}) lies inside an obstacle; move it into the fluid",
                 seed.x, seed.y

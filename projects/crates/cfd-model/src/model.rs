@@ -6,7 +6,7 @@ use boost_check::{CheckReport, Issue};
 use serde::{Deserialize, Serialize};
 
 use crate::export;
-use crate::CfdError;
+use crate::{CfdError, CfdErrorKind};
 
 /// Identifier of the document format stored in the `format` field.
 pub const FORMAT: &str = "open-cfd-case";
@@ -43,7 +43,7 @@ impl FromStr for Units {
         match value {
             "m" => Ok(Self::Meter),
             other => Err(CfdError::new(
-                "cli/invalid-units",
+                CfdErrorKind::CliInvalidUnits,
                 format!("unsupported unit `{other}`; only `m` is supported"),
             )),
         }
@@ -116,7 +116,7 @@ impl FromStr for ViscosityModel {
             "newtonian" => Ok(Self::Newtonian),
             "powerLaw" | "power-law" | "power_law" => Ok(Self::PowerLaw),
             other => Err(CfdError::new(
-                "fluid/invalid-viscosity-model",
+                CfdErrorKind::FluidInvalidViscosityModel,
                 format!(
                     "unknown viscosity model `{other}`; only newtonian or powerLaw is supported"
                 ),
@@ -248,7 +248,7 @@ impl FromStr for TimeScheme {
             "euler" => Ok(Self::Euler),
             "rk2" | "heun" => Ok(Self::Rk2),
             other => Err(CfdError::new(
-                "cli/invalid-time-scheme",
+                CfdErrorKind::CliInvalidTimeScheme,
                 format!("unknown time scheme `{other}`; only euler or rk2 is supported"),
             )),
         }
@@ -335,8 +335,7 @@ impl FromStr for ConvectionScheme {
             "upwind" => Ok(Self::Upwind),
             "central" => Ok(Self::Central),
             "quick" => Ok(Self::Quick),
-            other => Err(CfdError::new(
-                "cli/invalid-convection-scheme",
+            other => Err(CfdError::new(CfdErrorKind::CliInvalidConvectionScheme,
                 format!(
                     "unknown convection scheme `{other}`; only upwind, central or quick is supported"
                 ),
@@ -402,8 +401,7 @@ impl FromStr for BoundaryKind {
             "convective" | "convectiveOutlet" | "convective-outlet" => Ok(Self::Convective),
             "slip" | "freeSlip" | "free-slip" | "free_slip" => Ok(Self::Slip),
             "periodic" => Ok(Self::Periodic),
-            other => Err(CfdError::new(
-                "cli/invalid-boundary-kind",
+            other => Err(CfdError::new(CfdErrorKind::CliInvalidBoundaryKind,
                 format!(
                     "unknown boundary kind `{other}`; only wall, inlet, outlet, convective, slip or periodic is supported"
                 ),
@@ -450,8 +448,7 @@ impl FromStr for InletProfile {
             "uniform" => Ok(Self::Uniform),
             "parabolic" => Ok(Self::Parabolic),
             "powerLaw" | "power-law" | "power_law" => Ok(Self::PowerLaw),
-            other => Err(CfdError::new(
-                "cli/invalid-inlet-profile",
+            other => Err(CfdError::new(CfdErrorKind::CliInvalidInletProfile,
                 format!(
                     "unknown inlet profile `{other}`; only uniform, parabolic or powerLaw is supported"
                 ),
@@ -627,7 +624,7 @@ impl FromStr for Side {
             "top" => Ok(Self::Top),
             "bottom" => Ok(Self::Bottom),
             other => Err(CfdError::new(
-                "cli/invalid-side",
+                CfdErrorKind::CliInvalidSide,
                 format!("unknown side `{other}`; only left, right, top or bottom is supported"),
             )),
         }
@@ -691,13 +688,13 @@ impl TimeSeries {
     pub fn validate(&self) -> Result<(), CfdError> {
         if self.times.is_empty() || self.values.is_empty() {
             return Err(CfdError::new(
-                "transient/invalid",
+                CfdErrorKind::TransientInvalid,
                 "a time series needs at least one sample",
             ));
         }
         if self.times.len() != self.values.len() {
             return Err(CfdError::new(
-                "transient/invalid",
+                CfdErrorKind::TransientInvalid,
                 "a time series needs the same number of times and values",
             ));
         }
@@ -705,13 +702,13 @@ impl TimeSeries {
             || !self.values.iter().all(|value| value.is_finite())
         {
             return Err(CfdError::new(
-                "transient/invalid",
+                CfdErrorKind::TransientInvalid,
                 "time series times and values must be finite",
             ));
         }
         if self.times.windows(2).any(|window| window[1] <= window[0]) {
             return Err(CfdError::new(
-                "transient/invalid",
+                CfdErrorKind::TransientInvalid,
                 "time series times must be strictly increasing",
             ));
         }
@@ -773,7 +770,7 @@ impl TransientInlet {
     pub fn validate(&self) -> Result<(), CfdError> {
         if self.u.is_none() && self.v.is_none() && self.pressure.is_none() {
             return Err(CfdError::new(
-                "transient/invalid",
+                CfdErrorKind::TransientInvalid,
                 "a transient inlet needs at least one of u, v or pressure",
             ));
         }
@@ -943,13 +940,13 @@ impl Obstacle {
                     .all(|value| value.is_finite())
                 {
                     return Err(CfdError::new(
-                        "obstacle/invalid",
+                        CfdErrorKind::ObstacleInvalid,
                         "rectangle obstacle coordinates and rotation must be finite",
                     ));
                 }
                 if x1 <= x0 || y1 <= y0 {
                     return Err(CfdError::new(
-                        "obstacle/invalid",
+                        CfdErrorKind::ObstacleInvalid,
                         "rectangle obstacle must satisfy x1 > x0 and y1 > y0",
                     ));
                 }
@@ -965,8 +962,7 @@ impl Obstacle {
                         || corner_x > length_x + EDGE_TOLERANCE
                         || corner_y > length_y + EDGE_TOLERANCE
                     {
-                        return Err(CfdError::new(
-                            "obstacle/invalid",
+                        return Err(CfdError::new(CfdErrorKind::ObstacleInvalid,
                             format!(
                                 "rectangle obstacle ({x0}, {y0})-({x1}, {y1}) rotated by {rotation}° lies outside the {}×{} m domain",
                                 length_x, length_y
@@ -978,19 +974,19 @@ impl Obstacle {
             Self::Circle { x, y, r, .. } => {
                 if ![x, y, r].iter().all(|value| value.is_finite()) {
                     return Err(CfdError::new(
-                        "obstacle/invalid",
+                        CfdErrorKind::ObstacleInvalid,
                         "circle obstacle coordinates and radius must be finite",
                     ));
                 }
                 if *r <= 0.0 {
                     return Err(CfdError::new(
-                        "obstacle/invalid",
+                        CfdErrorKind::ObstacleInvalid,
                         "circle obstacle radius must be greater than 0",
                     ));
                 }
                 if x - r < 0.0 || y - r < 0.0 || x + r > length_x || y + r > length_y {
                     return Err(CfdError::new(
-                        "obstacle/invalid",
+                        CfdErrorKind::ObstacleInvalid,
                         format!(
                             "circle obstacle (x={x}, y={y}, r={r}) lies outside the {}×{} m domain",
                             length_x, length_y
@@ -1057,19 +1053,19 @@ impl PorousRegion {
             .all(|value| value.is_finite())
         {
             return Err(CfdError::new(
-                "porous/invalid",
+                CfdErrorKind::PorousInvalid,
                 "porous region coordinates must be finite",
             ));
         }
         if self.x1 <= self.x0 || self.y1 <= self.y0 {
             return Err(CfdError::new(
-                "porous/invalid",
+                CfdErrorKind::PorousInvalid,
                 "porous region must satisfy x1 > x0 and y1 > y0",
             ));
         }
         if self.x0 < 0.0 || self.y0 < 0.0 || self.x1 > length_x || self.y1 > length_y {
             return Err(CfdError::new(
-                "porous/invalid",
+                CfdErrorKind::PorousInvalid,
                 format!(
                     "porous region ({}, {})-({}, {}) lies outside the {}×{} m domain",
                     self.x0, self.y0, self.x1, self.y1, length_x, length_y
@@ -1078,13 +1074,13 @@ impl PorousRegion {
         }
         if !self.permeability.is_finite() || self.permeability <= 0.0 {
             return Err(CfdError::new(
-                "porous/invalid",
+                CfdErrorKind::PorousInvalid,
                 "porous.permeability must be a finite positive number",
             ));
         }
         if !self.inertial.is_finite() || self.inertial < 0.0 {
             return Err(CfdError::new(
-                "porous/invalid",
+                CfdErrorKind::PorousInvalid,
                 "porous.inertial must be a finite non-negative number",
             ));
         }
@@ -1166,19 +1162,19 @@ impl ScalarSource {
         .all(|value| value.is_finite())
         {
             return Err(CfdError::new(
-                "scalar/invalid",
+                CfdErrorKind::ScalarInvalid,
                 "scalar source coordinates, rate, start and ramp must be finite",
             ));
         }
         if self.x1 <= self.x0 || self.y1 <= self.y0 {
             return Err(CfdError::new(
-                "scalar/invalid",
+                CfdErrorKind::ScalarInvalid,
                 "scalar source must satisfy x1 > x0 and y1 > y0",
             ));
         }
         if self.x0 < 0.0 || self.y0 < 0.0 || self.x1 > length_x || self.y1 > length_y {
             return Err(CfdError::new(
-                "scalar/invalid",
+                CfdErrorKind::ScalarInvalid,
                 format!(
                     "scalar source ({}, {})-({}, {}) lies outside the {}×{} m domain",
                     self.x0, self.y0, self.x1, self.y1, length_x, length_y
@@ -1187,13 +1183,13 @@ impl ScalarSource {
         }
         if self.start < 0.0 {
             return Err(CfdError::new(
-                "scalar/invalid",
+                CfdErrorKind::ScalarInvalid,
                 "scalar source start must be non-negative",
             ));
         }
         if self.ramp < 0.0 {
             return Err(CfdError::new(
-                "scalar/invalid",
+                CfdErrorKind::ScalarInvalid,
                 "scalar source ramp must be non-negative",
             ));
         }
@@ -1239,13 +1235,13 @@ impl Probe {
     ) -> Result<(), CfdError> {
         if !self.x.is_finite() || !self.y.is_finite() {
             return Err(CfdError::new(
-                "probe/invalid",
+                CfdErrorKind::ProbeInvalid,
                 "probe coordinates must be finite",
             ));
         }
         if self.x < 0.0 || self.y < 0.0 || self.x > length_x || self.y > length_y {
             return Err(CfdError::new(
-                "probe/invalid",
+                CfdErrorKind::ProbeInvalid,
                 format!(
                     "probe ({}, {}) lies outside the {}×{} m domain",
                     self.x, self.y, length_x, length_y
@@ -1257,7 +1253,7 @@ impl Probe {
             .any(|obstacle| obstacle.contains(self.x, self.y))
         {
             return Err(CfdError::new(
-                "probe/invalid",
+                CfdErrorKind::ProbeInvalid,
                 format!(
                     "probe ({}, {}) lies inside an obstacle; move it into the fluid",
                     self.x, self.y
@@ -1332,8 +1328,7 @@ impl FromStr for TurbulenceModel {
             "constant" => Ok(Self::Constant),
             "mixingLength" | "mixing-length" | "mixing_length" => Ok(Self::MixingLength),
             "kEpsilon" | "k-epsilon" | "k_epsilon" | "ke" => Ok(Self::KEpsilon),
-            other => Err(CfdError::new(
-                "cli/invalid-turbulence-model",
+            other => Err(CfdError::new(CfdErrorKind::CliInvalidTurbulenceModel,
                 format!("unknown turbulence model `{other}`; only none, constant, mixingLength or kEpsilon is supported"),
             )),
         }
@@ -1638,7 +1633,7 @@ impl Model {
     pub fn parse_json(text: &str) -> Result<Self, CfdError> {
         serde_json::from_str(text).map_err(|error| {
             CfdError::new(
-                "document/parse",
+                CfdErrorKind::DocumentParse,
                 format!("cannot parse .ocfd JSON: {error}"),
             )
         })
@@ -1648,7 +1643,7 @@ impl Model {
     pub fn to_json_pretty(&self) -> Result<String, CfdError> {
         serde_json::to_string_pretty(self).map_err(|error| {
             CfdError::new(
-                "document/serialize",
+                CfdErrorKind::DocumentSerialize,
                 format!("cannot serialize the document: {error}"),
             )
         })
@@ -1658,7 +1653,7 @@ impl Model {
     pub fn load(path: &Path) -> Result<Self, CfdError> {
         let text = fs::read_to_string(path).map_err(|error| {
             CfdError::new(
-                "io/read",
+                CfdErrorKind::IoRead,
                 format!("cannot read `{}`: {error}", path.display()),
             )
         })?;
@@ -1679,7 +1674,10 @@ impl Model {
     pub fn validate(&self) -> Result<(), CfdError> {
         let report = self.validation_report();
         if let Some(issue) = report.issues.first() {
-            return Err(CfdError::new(issue.code.clone(), issue.message.clone()));
+            return Err(CfdError::new(
+                CfdErrorKind::from_code(&issue.code).expect("validation issue code must be known"),
+                issue.message.clone(),
+            ));
         }
         Ok(())
     }
@@ -1891,24 +1889,24 @@ impl Model {
         }
         for obstacle in &self.obstacles {
             if let Err(error) = obstacle.validate(self.mesh.length_x, self.mesh.length_y) {
-                report.push(Issue::error(error.code, error.message));
+                report.push(Issue::error(error.code(), error.message));
             }
         }
         for region in &self.porous {
             if let Err(error) = region.validate(self.mesh.length_x, self.mesh.length_y) {
-                report.push(Issue::error(error.code, error.message));
+                report.push(Issue::error(error.code(), error.message));
             }
         }
         for probe in &self.probes {
             if let Err(error) =
                 probe.validate(self.mesh.length_x, self.mesh.length_y, &self.obstacles)
             {
-                report.push(Issue::error(error.code, error.message));
+                report.push(Issue::error(error.code(), error.message));
             }
         }
         for source in &self.scalar_sources {
             if let Err(error) = source.validate(self.mesh.length_x, self.mesh.length_y) {
-                report.push(Issue::error(error.code, error.message));
+                report.push(Issue::error(error.code(), error.message));
             }
         }
         if !self.scalar_sources.is_empty() && self.scalar.is_none() {
@@ -1919,7 +1917,7 @@ impl Model {
         }
         for (position, transient) in self.transient_inlets.iter().enumerate() {
             if let Err(error) = transient.validate() {
-                report.push(Issue::error(error.code, error.message));
+                report.push(Issue::error(error.code(), error.message));
             }
             if self.transient_inlets[..position]
                 .iter()

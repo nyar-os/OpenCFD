@@ -6,7 +6,7 @@ use std::str::FromStr;
 use science_mesh::{Cell, CellKind, Field, Mesh as FieldMesh};
 
 use crate::solver::Solution;
-use crate::CfdError;
+use crate::{CfdError, CfdErrorKind};
 
 /// Cell-centred scalar fields available for SVG previews and contours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,8 +77,7 @@ impl FromStr for ExportField {
                 Ok(Self::TurbulentDissipation)
             }
             "pressureCoefficient" | "pressure-coefficient" | "cp" => Ok(Self::PressureCoefficient),
-            other => Err(CfdError::new(
-                "export/invalid-field",
+            other => Err(CfdError::new(CfdErrorKind::ExportInvalidField,
                 format!(
                     "unknown export field `{other}`; only pressure, temperature, vorticity, streamFunction, speed, turbulentKineticEnergy, turbulentDissipation or pressureCoefficient is supported"
                 ),
@@ -121,7 +120,7 @@ impl FromStr for ExportLayout {
             "cell" | "cells" | "cell-centred" | "cellCentered" => Ok(Self::Cell),
             "node" | "nodes" | "vertex" | "vertices" => Ok(Self::Node),
             other => Err(CfdError::new(
-                "export/invalid-layout",
+                CfdErrorKind::ExportInvalidLayout,
                 format!("unknown export layout `{other}`; only cell or node is supported"),
             )),
         }
@@ -164,8 +163,7 @@ fn field_values(solution: &Solution, field: ExportField) -> Result<Vec<f64>, Cfd
     let values = match field {
         ExportField::Pressure => solution.p.clone(),
         ExportField::Temperature => solution.temperature.clone().ok_or_else(|| {
-            CfdError::new(
-                "export/no-field",
+            CfdError::new(CfdErrorKind::ExportNoField,
                 "the case does not configure scalar (temperature) transport, so temperature cannot be exported",
             )
         })?,
@@ -188,16 +186,14 @@ fn field_values(solution: &Solution, field: ExportField) -> Result<Vec<f64>, Cfd
         }
         ExportField::TurbulentKineticEnergy => {
             solution.turbulent_kinetic_energy.clone().ok_or_else(|| {
-                CfdError::new(
-                    "export/no-field",
+                CfdError::new(CfdErrorKind::ExportNoField,
                     "the case does not use the kEpsilon turbulence model, so turbulent kinetic energy cannot be exported",
                 )
             })?
         }
         ExportField::TurbulentDissipation => {
             solution.turbulent_dissipation.clone().ok_or_else(|| {
-                CfdError::new(
-                    "export/no-field",
+                CfdError::new(CfdErrorKind::ExportNoField,
                     "the case does not use the kEpsilon turbulence model, so turbulent dissipation cannot be exported",
                 )
             })?
@@ -619,7 +615,7 @@ pub fn write_atomic(path: &Path, contents: &str) -> Result<(), CfdError> {
     if !parent.as_os_str().is_empty() {
         fs::create_dir_all(parent).map_err(|error| {
             CfdError::new(
-                "io/write",
+                CfdErrorKind::IoWrite,
                 format!("cannot create directory `{}`: {error}", parent.display()),
             )
         })?;
@@ -634,7 +630,7 @@ pub fn write_atomic(path: &Path, contents: &str) -> Result<(), CfdError> {
     };
     boost_session::save_atomic(&target, contents.as_bytes()).map_err(|error| {
         CfdError::new(
-            "io/write",
+            CfdErrorKind::IoWrite,
             format!("cannot write `{}`: {error}", target.display()),
         )
     })
@@ -845,14 +841,14 @@ impl ProfileLine {
             .all(|value| value.is_finite())
         {
             return Err(CfdError::new(
-                "export/invalid-line",
+                CfdErrorKind::ExportInvalidLine,
                 "line coordinates must be finite numbers",
             ));
         }
         let length = (self.x1 - self.x0).hypot(self.y1 - self.y0);
         if length == 0.0 {
             return Err(CfdError::new(
-                "export/invalid-line",
+                CfdErrorKind::ExportInvalidLine,
                 "line start and end must be different points",
             ));
         }
@@ -881,7 +877,7 @@ pub fn export_profile(
     let length = line.length()?;
     if samples < 2 {
         return Err(CfdError::new(
-            "export/invalid-samples",
+            CfdErrorKind::ExportInvalidSamples,
             "profile samples must be at least 2",
         ));
     }
@@ -1527,7 +1523,7 @@ fn node_average(
 }
 
 fn mesh_error(error: science_mesh::MeshError) -> CfdError {
-    CfdError::new("export/mesh", error.message().to_string())
+    CfdError::new(CfdErrorKind::ExportMesh, error.message().to_string())
 }
 
 fn temperature_at(solution: &Solution, i: usize, j: usize) -> f64 {

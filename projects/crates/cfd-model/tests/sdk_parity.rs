@@ -59,7 +59,7 @@ fn porous_surface_generates_ids_and_persists_removal() {
     let error = session
         .porous_remove("missing")
         .expect_err("unknown region id");
-    assert_eq!(error.code, "porous/not-found");
+    assert_eq!(error.code(), "porous/not-found");
     assert_eq!(session.porous_list().len(), 2);
 
     let summary = session.porous_remove("porous-1").expect("remove first");
@@ -83,12 +83,12 @@ fn porous_validation_stays_in_the_model() {
     let mut invalid = porous_region("bad");
     invalid.permeability = 0.0;
     let error = session.porous_add(invalid).expect_err("zero permeability");
-    assert_eq!(error.code, "porous/invalid");
+    assert_eq!(error.code(), "porous/invalid");
 
     let mut outside = porous_region("outside");
     outside.x1 = 2.0;
     let error = session.porous_add(outside).expect_err("outside domain");
-    assert_eq!(error.code, "porous/invalid");
+    assert_eq!(error.code(), "porous/invalid");
 
     let after = fs::read_to_string(&path).expect("read document after");
     assert_eq!(before, after, "a rejected edit must not touch the document");
@@ -107,7 +107,7 @@ fn thermal_surface_requires_scalar_and_persists_settings() {
     let error = session
         .thermal_set(ThermalConfig::default(), None)
         .expect_err("thermal without scalar");
-    assert_eq!(error.code, "thermal/invalid");
+    assert_eq!(error.code(), "thermal/invalid");
 
     let thermal = ThermalConfig {
         specific_heat: 1000.0,
@@ -140,7 +140,7 @@ fn thermal_surface_requires_scalar_and_persists_settings() {
             None,
         )
         .expect_err("non-positive specific heat");
-    assert_eq!(error.code, "thermal/invalid");
+    assert_eq!(error.code(), "thermal/invalid");
     assert_eq!(
         Model::load(&path).expect("reload").thermal.as_ref(),
         Some(&thermal)
@@ -169,7 +169,7 @@ fn wall_function_surface_sets_validates_and_clears() {
     let error = session
         .wall_function_set(0.0, 5.0, 12.0)
         .expect_err("non-positive kappa");
-    assert_eq!(error.code, "wallFunction/invalid");
+    assert_eq!(error.code(), "wallFunction/invalid");
     assert_eq!(
         session.summary().expect("summary").wall_function.as_ref(),
         Some(&settings)
@@ -228,7 +228,7 @@ fn obstacle_surface_updates_in_place_rotates_and_removes() {
     assert_eq!(stored.obstacles, summary.obstacles);
 
     let error = session.obstacle_remove("missing").expect_err("unknown id");
-    assert_eq!(error.code, "obstacle/not-found");
+    assert_eq!(error.code(), "obstacle/not-found");
     assert_eq!(session.obstacle_list().len(), 2);
 
     let summary = session.obstacle_remove("cyl").expect("remove");

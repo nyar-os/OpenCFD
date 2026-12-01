@@ -747,7 +747,7 @@ fn session_profile_and_statistics_exports_are_deterministic() {
             ExportField::Speed,
         )
         .expect_err("coincident line must be rejected");
-    assert_eq!(error.code, "export/invalid-line");
+    assert_eq!(error.code(), "export/invalid-line");
     assert!(!bad_path.exists(), "invalid line must not write a file");
     let error = session
         .export_profile(
@@ -757,7 +757,7 @@ fn session_profile_and_statistics_exports_are_deterministic() {
             ExportField::Speed,
         )
         .expect_err("one sample must be rejected");
-    assert_eq!(error.code, "export/invalid-samples");
+    assert_eq!(error.code(), "export/invalid-samples");
     assert!(!bad_path.exists(), "invalid samples must not write a file");
     let error = session
         .export_profile(
@@ -767,7 +767,7 @@ fn session_profile_and_statistics_exports_are_deterministic() {
             ExportField::Speed,
         )
         .expect_err("non-finite line must be rejected");
-    assert_eq!(error.code, "export/invalid-line");
+    assert_eq!(error.code(), "export/invalid-line");
     assert!(!bad_path.exists(), "non-finite line must not write a file");
 
     let statistics_path = directory.join("statistics.json");
@@ -882,7 +882,7 @@ fn session_save_and_create_refuse_existing_file() {
     let mut session = OpenCfd::new(OpenCfdOptions::default());
     session.create(&original).expect("create");
     assert_eq!(
-        session.create(&original).expect_err("exists").code,
+        session.create(&original).expect_err("exists").code(),
         "file/exists"
     );
 
@@ -904,7 +904,7 @@ fn session_save_and_create_refuse_existing_file() {
     let mut invalid_session = OpenCfd::new(OpenCfdOptions::default());
     invalid_session.open(&invalid).expect("open invalid");
     assert_eq!(
-        invalid_session.validate().expect_err("invalid mesh").code,
+        invalid_session.validate().expect_err("invalid mesh").code(),
         "mesh/invalid"
     );
 }
@@ -936,7 +936,7 @@ fn session_adaptive_time_setting_round_trips() {
         reopened
             .time_adaptive_set(true, Some(2.0))
             .expect_err("target CFL above 1")
-            .code,
+            .code(),
         "time/invalid"
     );
 }
@@ -1092,7 +1092,7 @@ fn session_obstacle_remove_unknown_id_leaves_the_case_unchanged() {
     let error = session
         .obstacle_remove("missing")
         .expect_err("unknown obstacle id");
-    assert_eq!(error.code, "obstacle/not-found");
+    assert_eq!(error.code(), "obstacle/not-found");
     assert!(error.message.contains("`missing`"), "{}", error.message);
     assert!(error.message.contains("`kept`"), "{}", error.message);
 
@@ -1181,7 +1181,7 @@ fn session_obstacle_update_keeps_id_and_position_order() {
             },
         )
         .expect_err("unknown obstacle id");
-    assert_eq!(error.code, "obstacle/not-found");
+    assert_eq!(error.code(), "obstacle/not-found");
     assert!(error.message.contains("`missing`"), "{}", error.message);
 
     let before = fs::read_to_string(&path).expect("read document before");
@@ -1198,7 +1198,7 @@ fn session_obstacle_update_keeps_id_and_position_order() {
             },
         )
         .expect_err("invalid geometry");
-    assert_eq!(error.code, "obstacle/invalid");
+    assert_eq!(error.code(), "obstacle/invalid");
     assert_eq!(
         fs::read_to_string(&path).expect("read document after"),
         before
@@ -1240,14 +1240,14 @@ fn session_probe_update_and_remove_edit_one_probe() {
     let error = session
         .probe_update("missing", 0.4, 0.4)
         .expect_err("unknown probe id");
-    assert_eq!(error.code, "probe/not-found");
+    assert_eq!(error.code(), "probe/not-found");
     assert!(error.message.contains("`missing`"), "{}", error.message);
 
     let before = fs::read_to_string(&path).expect("read document before");
     let error = session
         .probe_update("wake", 2.0, 0.5)
         .expect_err("probe outside the domain");
-    assert_eq!(error.code, "probe/invalid");
+    assert_eq!(error.code(), "probe/invalid");
     assert_eq!(
         fs::read_to_string(&path).expect("read document after"),
         before
@@ -1264,7 +1264,7 @@ fn session_probe_update_and_remove_edit_one_probe() {
     let error = session
         .probe_update("tail", 0.25, 0.75)
         .expect_err("probe inside an obstacle");
-    assert_eq!(error.code, "probe/invalid");
+    assert_eq!(error.code(), "probe/invalid");
     assert_eq!(session.probe_list().len(), 2);
 
     let summary = session.probe_remove("tail").expect("remove tail probe");
@@ -1273,7 +1273,7 @@ fn session_probe_update_and_remove_edit_one_probe() {
     let error = session
         .probe_remove("tail")
         .expect_err("removed probe is gone");
-    assert_eq!(error.code, "probe/not-found");
+    assert_eq!(error.code(), "probe/not-found");
     assert_eq!(session.probe_list().len(), 1);
 
     let reloaded = Model::load(&path).expect("reload");
@@ -1383,7 +1383,7 @@ fn session_porous_remove_keeps_the_remaining_region() {
     let error = session
         .porous_remove("missing")
         .expect_err("unknown porous id");
-    assert_eq!(error.code, "porous/not-found");
+    assert_eq!(error.code(), "porous/not-found");
     assert!(error.message.contains("`missing`"), "{}", error.message);
     assert!(error.message.contains("`second`"), "{}", error.message);
     assert_eq!(session.porous_list().len(), 1);
@@ -1446,7 +1446,7 @@ fn session_buoyancy_requires_scalar_and_round_trips_through_cli() {
         session
             .buoyancy_set(0.2, 300.0, 0.0, -9.81)
             .expect_err("buoyancy without scalar")
-            .code,
+            .code(),
         "buoyancy/invalid"
     );
     session

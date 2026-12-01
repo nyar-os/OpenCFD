@@ -166,7 +166,7 @@ fn adaptive_time_step_clamps_to_the_target_cfl() {
     let mut invalid = mesh_model(8, 8);
     invalid.time.target_cfl = 1.5;
     assert_eq!(
-        invalid.validate().expect_err("target CFL above 1").code,
+        invalid.validate().expect_err("target CFL above 1").code(),
         "time/invalid"
     );
 }
@@ -466,7 +466,7 @@ fn document_round_trip_and_defaults() {
     let mut wrong = minimal.clone();
     wrong.format = "open-cfd-other".to_string();
     assert_eq!(
-        wrong.validate().expect_err("format mismatch").code,
+        wrong.validate().expect_err("format mismatch").code(),
         "document/format"
     );
 
@@ -941,7 +941,7 @@ fn contour_export_fills_bands_and_draws_iso_lines() {
     let bare = solve(&without_scalar).expect("solve");
     let error = export_contours(&bare, &directory, ExportField::Temperature)
         .expect_err("temperature needs a scalar");
-    assert_eq!(error.code, "export/no-field");
+    assert_eq!(error.code(), "export/no-field");
 }
 
 #[test]
@@ -1382,7 +1382,10 @@ fn probe_outside_the_domain_or_inside_an_obstacle_is_rejected() {
         x: 1.5,
         y: 0.5,
     }];
-    assert_eq!(model.validate().expect_err("outside").code, "probe/invalid");
+    assert_eq!(
+        model.validate().expect_err("outside").code(),
+        "probe/invalid"
+    );
 
     model.probes = vec![Probe {
         id: "blocked".to_string(),
@@ -1397,8 +1400,11 @@ fn probe_outside_the_domain_or_inside_an_obstacle_is_rejected() {
         y1: 0.6,
         rotation: 0.0,
     }];
-    assert_eq!(model.validate().expect_err("blocked").code, "probe/invalid");
-    assert_eq!(solve(&model).expect_err("solve").code, "probe/invalid");
+    assert_eq!(
+        model.validate().expect_err("blocked").code(),
+        "probe/invalid"
+    );
+    assert_eq!(solve(&model).expect_err("solve").code(), "probe/invalid");
 }
 
 #[test]
@@ -1811,7 +1817,7 @@ fn parabolic_inlet_conserves_the_discrete_mask_flow() {
     let mut invalid = model.clone();
     invalid.boundaries.inlet_profiles.exponent = 0.0;
     assert_eq!(
-        invalid.validate().expect_err("zero exponent").code,
+        invalid.validate().expect_err("zero exponent").code(),
         "boundary/invalid"
     );
 }
@@ -1821,7 +1827,7 @@ fn periodic_boundaries_must_come_in_opposite_pairs() {
     let mut model = mesh_model(8, 8);
     model.boundaries.left.kind = BoundaryKind::Periodic;
     assert_eq!(
-        model.validate().expect_err("unpaired periodic").code,
+        model.validate().expect_err("unpaired periodic").code(),
         "boundary/invalid"
     );
 
@@ -1986,7 +1992,7 @@ fn pressure_gradient_round_trips_and_rejects_non_finite_values() {
     let mut invalid = model.clone();
     invalid.pressure_gradient = Some([f64::NAN, 0.0]);
     assert_eq!(
-        invalid.validate().expect_err("non-finite gradient").code,
+        invalid.validate().expect_err("non-finite gradient").code(),
         "pressure/invalid"
     );
 }
@@ -2011,14 +2017,14 @@ fn porous_region_validation_and_round_trip() {
     let mut zero = model.clone();
     zero.porous[0].permeability = 0.0;
     assert_eq!(
-        zero.validate().expect_err("zero permeability").code,
+        zero.validate().expect_err("zero permeability").code(),
         "porous/invalid"
     );
 
     let mut outside = model.clone();
     outside.porous[0].x1 = 2.0;
     assert_eq!(
-        outside.validate().expect_err("outside the domain").code,
+        outside.validate().expect_err("outside the domain").code(),
         "porous/invalid"
     );
 
@@ -2028,7 +2034,7 @@ fn porous_region_validation_and_round_trip() {
         negative
             .validate()
             .expect_err("negative Forchheimer coefficient")
-            .code,
+            .code(),
         "porous/invalid"
     );
 }
@@ -2092,7 +2098,7 @@ fn porous_drag_rejects_a_step_it_cannot_resolve() {
     assert_eq!(
         solve(&model)
             .expect_err("drag exceeds the explicit bound")
-            .code,
+            .code(),
         "solver/unstable"
     );
 }
@@ -2113,7 +2119,7 @@ fn wall_function_round_trips_and_rejects_invalid_coefficients() {
     let mut zero = model.clone();
     zero.wall_function.as_mut().expect("wall function").kappa = 0.0;
     assert_eq!(
-        zero.validate().expect_err("zero kappa").code,
+        zero.validate().expect_err("zero kappa").code(),
         "wallFunction/invalid"
     );
 
@@ -2124,7 +2130,10 @@ fn wall_function_round_trips_and_rejects_invalid_coefficients() {
         .expect("wall function")
         .min_y_plus = -1.0;
     assert_eq!(
-        negative.validate().expect_err("negative y+ crossover").code,
+        negative
+            .validate()
+            .expect_err("negative y+ crossover")
+            .code(),
         "wallFunction/invalid"
     );
 }
@@ -2176,7 +2185,10 @@ fn buoyancy_requires_scalar_and_finite_settings() {
         gravity: [0.0, -9.81],
     });
     assert_eq!(
-        model.validate().expect_err("buoyancy without scalar").code,
+        model
+            .validate()
+            .expect_err("buoyancy without scalar")
+            .code(),
         "buoyancy/invalid"
     );
 
@@ -2197,7 +2209,7 @@ fn buoyancy_requires_scalar_and_finite_settings() {
     let mut negative = model.clone();
     negative.buoyancy.as_mut().expect("buoyancy").beta = -1.0;
     assert_eq!(
-        negative.validate().expect_err("negative beta").code,
+        negative.validate().expect_err("negative beta").code(),
         "buoyancy/invalid"
     );
 }
@@ -2335,7 +2347,7 @@ fn checkpoint_rejects_a_different_mesh() {
         checkpoint
             .validate_against(&other)
             .expect_err("mesh mismatch")
-            .code,
+            .code(),
         "checkpoint/mismatch"
     );
 }
@@ -2520,7 +2532,7 @@ fn rotated_rectangle_validate_rejects_a_corner_outside_the_domain() {
     let error = rotated
         .validate(1.0, 1.0)
         .expect_err("a rotated corner leaves the domain");
-    assert_eq!(error.code, "obstacle/invalid");
+    assert_eq!(error.code(), "obstacle/invalid");
 
     let unrotated = Obstacle::Rect {
         id: String::new(),
@@ -2605,7 +2617,7 @@ fn particle_export_and_validation_are_honest() {
             }
         )
         .expect_err("zero dt")
-        .code,
+        .code(),
         "particle/invalid"
     );
     assert_eq!(
@@ -2620,7 +2632,7 @@ fn particle_export_and_validation_are_honest() {
             }
         )
         .expect_err("seed outside the domain")
-        .code,
+        .code(),
         "particle/invalid"
     );
     let default = trace_particles(
@@ -2773,7 +2785,10 @@ fn kepsilon_rejects_non_positive_initial_values_and_missing_field_export() {
         epsilon: 0.0,
     });
     assert_eq!(
-        model.validate().expect_err("epsilon must be positive").code,
+        model
+            .validate()
+            .expect_err("epsilon must be positive")
+            .code(),
         "turbulence/invalid"
     );
 
@@ -2783,7 +2798,7 @@ fn kepsilon_rejects_non_positive_initial_values_and_missing_field_export() {
     let directory = temporary_dir("kepsilon-missing");
     let error = export_svg(&solution, &directory, ExportField::TurbulentKineticEnergy)
         .expect_err("laminar case has no k field");
-    assert_eq!(error.code, "export/no-field");
+    assert_eq!(error.code(), "export/no-field");
 }
 
 #[test]
@@ -2850,7 +2865,10 @@ fn scalar_source_validates_geometry_time_and_scalar_transport() {
         ..source.clone()
     };
     assert_eq!(
-        outside.validate(1.0, 1.0).expect_err("outside region").code,
+        outside
+            .validate(1.0, 1.0)
+            .expect_err("outside region")
+            .code(),
         "scalar/invalid"
     );
 
@@ -2862,7 +2880,7 @@ fn scalar_source_validates_geometry_time_and_scalar_transport() {
         negative_ramp
             .validate(1.0, 1.0)
             .expect_err("negative ramp")
-            .code,
+            .code(),
         "scalar/invalid"
     );
 
@@ -2881,7 +2899,7 @@ fn scalar_source_validates_geometry_time_and_scalar_transport() {
         model
             .validate()
             .expect_err("sources need scalar transport")
-            .code,
+            .code(),
         "scalar/invalid"
     );
 }
@@ -2902,7 +2920,7 @@ fn time_series_interpolates_clamps_and_rejects_malformed_samples() {
         values: vec![0.0, 1.0, 2.0],
     };
     assert_eq!(
-        duplicate.validate().expect_err("duplicate times").code,
+        duplicate.validate().expect_err("duplicate times").code(),
         "transient/invalid"
     );
     let mismatched = TimeSeries {
@@ -2910,7 +2928,10 @@ fn time_series_interpolates_clamps_and_rejects_malformed_samples() {
         values: vec![1.0],
     };
     assert_eq!(
-        mismatched.validate().expect_err("mismatched lengths").code,
+        mismatched
+            .validate()
+            .expect_err("mismatched lengths")
+            .code(),
         "transient/invalid"
     );
     let empty = TimeSeries {
@@ -2918,7 +2939,7 @@ fn time_series_interpolates_clamps_and_rejects_malformed_samples() {
         values: Vec::new(),
     };
     assert_eq!(
-        empty.validate().expect_err("empty series").code,
+        empty.validate().expect_err("empty series").code(),
         "transient/invalid"
     );
 }
@@ -2972,5 +2993,5 @@ fn transient_inlet_drives_velocity_and_reports_its_history() {
         v: None,
     });
     let error = duplicate.validate().expect_err("duplicate side");
-    assert_eq!(error.code, "transient/invalid");
+    assert_eq!(error.code(), "transient/invalid");
 }

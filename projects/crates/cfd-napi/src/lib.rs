@@ -56,7 +56,7 @@ fn with_session<T>(
 }
 
 fn fail(error: CfdError) -> Error {
-    Error::new(format!("{}: {}", error.code, error.message))
+    Error::new(format!("{}: {}", error.code(), error.message))
 }
 
 fn argument(ctx: &CallContext, index: usize) -> Result<JsValue> {

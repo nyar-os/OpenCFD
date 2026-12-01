@@ -34,7 +34,7 @@ use crate::solver::{
     reynolds_number, solve, solve_with, solve_with_checkpoint as solve_resuming, stability_limits,
     Report, ReynoldsNumber, SolveOptions, StabilityLimits,
 };
-use crate::{CfdError, CAPABILITIES_JSON};
+use crate::{CfdError, CfdErrorKind, CAPABILITIES_JSON};
 
 /// Exchange formats supported by [`OpenCfd::export`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,14 +102,12 @@ impl FromStr for ExportFormat {
             "particles" | "particle" | "tracers" => Ok(Self::Particles),
             "profile" | "profiles" => Ok(Self::Profile),
             "statistics" | "stats" => Ok(Self::Statistics),
-            "inp" | "openfoam" => Err(CfdError::new(
-                "capability/not-implemented",
+            "inp" | "openfoam" => Err(CfdError::new(CfdErrorKind::CapabilityNotImplemented,
                 format!(
                     "export format {value} is not implemented; only csv, vtk, svg, contours, streamlines, residuals, forces, coefficients, probes, particles, profile or statistics are supported"
                 ),
             )),
-            other => Err(CfdError::new(
-                "cli/unknown-format",
+            other => Err(CfdError::new(CfdErrorKind::CliUnknownFormat,
                 format!(
                     "unknown export format `{other}`; only csv, vtk, svg, contours, streamlines, residuals, forces, coefficients, probes, particles, profile or statistics are supported"
                 ),
@@ -289,7 +287,7 @@ impl OpenCfd {
     pub fn create(&mut self, path: &Path) -> Result<CaseSummary, CfdError> {
         if path.exists() {
             return Err(CfdError::new(
-                "file/exists",
+                CfdErrorKind::FileExists,
                 format!(
                     "file `{}` already exists; delete it or choose another path",
                     path.display()
@@ -650,7 +648,7 @@ impl OpenCfd {
             .position(|region| region.id() == id)
             .ok_or_else(|| {
                 CfdError::new(
-                    "porous/not-found",
+                    CfdErrorKind::PorousNotFound,
                     format!(
                         "no porous region has id `{id}`; available ids: {}",
                         available_ids(self.model.porous.iter().map(PorousRegion::id))
@@ -973,7 +971,7 @@ impl OpenCfd {
             ExportFormat::Probes => export_probes(&solution, out)?,
             ExportFormat::Profile => {
                 return Err(CfdError::new(
-                    "export/needs-line",
+                    CfdErrorKind::ExportNeedsLine,
                     "profile export needs a line and sample count; use OpenCfd::export_profile",
                 ))
             }
@@ -1010,7 +1008,7 @@ impl OpenCfd {
         line.length()?;
         if samples < 2 {
             return Err(CfdError::new(
-                "export/invalid-samples",
+                CfdErrorKind::ExportInvalidSamples,
                 "profile samples must be at least 2",
             ));
         }
@@ -1074,7 +1072,7 @@ impl OpenCfd {
     fn bound_path(&self) -> Result<&Path, CfdError> {
         self.path.as_deref().ok_or_else(|| {
             CfdError::new(
-                "document/no-path",
+                CfdErrorKind::DocumentNoPath,
                 "the session is not bound to a file; create or open an .ocfd document first",
             )
         })
@@ -1088,7 +1086,7 @@ impl OpenCfd {
             .position(|obstacle| obstacle.id() == id)
             .ok_or_else(|| {
                 CfdError::new(
-                    "obstacle/not-found",
+                    CfdErrorKind::ObstacleNotFound,
                     format!(
                         "no obstacle has id `{id}`; available ids: {}",
                         available_ids(self.model.obstacles.iter().map(Obstacle::id))
@@ -1105,7 +1103,7 @@ impl OpenCfd {
             .position(|probe| probe.id() == id)
             .ok_or_else(|| {
                 CfdError::new(
-                    "probe/not-found",
+                    CfdErrorKind::ProbeNotFound,
                     format!(
                         "no probe has id `{id}`; available ids: {}",
                         available_ids(self.model.probes.iter().map(Probe::id))

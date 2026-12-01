@@ -1,5 +1,5 @@
 use crate::model::{Boundaries, Boundary, BoundaryKind, MeshConfig, Obstacle, Side};
-use crate::CfdError;
+use crate::{CfdError, CfdErrorKind};
 
 /// A structured, staggered (MAC) mesh over a rectangle.
 ///
@@ -36,7 +36,7 @@ impl Mesh {
     pub fn new(config: &MeshConfig) -> Result<Self, CfdError> {
         if config.nx < 3 || config.ny < 3 {
             return Err(CfdError::new(
-                "mesh/invalid",
+                CfdErrorKind::MeshInvalid,
                 format!(
                     "mesh nx and ny must be at least 3 (currently {}×{})",
                     config.nx, config.ny
@@ -49,7 +49,7 @@ impl Mesh {
             || config.length_y <= 0.0
         {
             return Err(CfdError::new(
-                "mesh/invalid",
+                CfdErrorKind::MeshInvalid,
                 "lengthX and lengthY must be finite positive numbers",
             ));
         }

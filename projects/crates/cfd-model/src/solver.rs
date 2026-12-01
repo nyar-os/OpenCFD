@@ -10,7 +10,7 @@ use crate::model::{
     WallFunction,
 };
 use crate::quality::{mesh_quality, MeshQuality};
-use crate::CfdError;
+use crate::{CfdError, CfdErrorKind};
 
 /// Identifier stored in the `format` field of a solve report.
 pub const REPORT_FORMAT: &str = "open-cfd-report";
@@ -575,21 +575,21 @@ impl SolveOptions {
     fn validate(&self) -> Result<(), CfdError> {
         if self.steps == Some(0) {
             return Err(CfdError::new(
-                "solver/invalid",
+                CfdErrorKind::SolverInvalid,
                 "steps must be greater than 0",
             ));
         }
         if let Some(tolerance) = self.tolerance {
             if !tolerance.is_finite() || tolerance <= 0.0 {
                 return Err(CfdError::new(
-                    "solver/invalid",
+                    CfdErrorKind::SolverInvalid,
                     "convergence tolerance must be a finite positive number",
                 ));
             }
         }
         if self.check_every == Some(0) {
             return Err(CfdError::new(
-                "solver/invalid",
+                CfdErrorKind::SolverInvalid,
                 "checkEvery must be an integer greater than 0",
             ));
         }
@@ -869,8 +869,7 @@ pub fn solve_with_checkpoint(
             .chain(temperature.iter().flat_map(|field| field.iter()))
             .all(|value| value.is_finite())
         {
-            return Err(CfdError::new(
-                "solver/non-finite",
+            return Err(CfdError::new(CfdErrorKind::SolverNonFinite,
                 "the solve produced NaN or Inf; reduce dt, refine the mesh or lower the boundary velocity",
             ));
         }
@@ -1102,31 +1101,31 @@ pub fn solve_pressure(
 ) -> Result<PressureStats, CfdError> {
     if !density.is_finite() || density <= 0.0 {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "density must be a finite positive number",
         ));
     }
     if !dt.is_finite() || dt <= 0.0 {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "dt must be a finite positive number",
         ));
     }
     if settings.iterations == 0 {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "pressure iteration count must be greater than 0",
         ));
     }
     if !settings.tolerance.is_finite() || settings.tolerance <= 0.0 {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "pressure residual tolerance must be a finite positive number",
         ));
     }
     if pressure.len() != mesh.pressure_count() || divergence.len() != mesh.pressure_count() {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "pressure or divergence array length does not match the mesh",
         ));
     }
@@ -2108,13 +2107,13 @@ fn transport_kepsilon(
 ) -> Result<(), CfdError> {
     if !dt.is_finite() || dt <= 0.0 {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "dt must be a finite positive number",
         ));
     }
     if k.len() != mesh.pressure_count() || epsilon.len() != mesh.pressure_count() {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "k-epsilon array length does not match the mesh",
         ));
     }
@@ -2129,8 +2128,7 @@ fn transport_kepsilon(
     let diffusion_number =
         (max_molecular + max_eddy) * dt * (1.0 / (mesh.dx * mesh.dx) + 1.0 / (mesh.dy * mesh.dy));
     if diffusion_number > 0.5 {
-        return Err(CfdError::new(
-            "solver/unstable",
+        return Err(CfdError::new(CfdErrorKind::SolverUnstable,
             format!(
                 "explicit k-epsilon diffusion is unstable: (ν+ν_t/σ)·dt·(1/dx²+1/dy²) = {diffusion_number:.3} > 0.5; reduce dt, refine the mesh or lower k and epsilon"
             ),
@@ -2180,7 +2178,7 @@ fn transport_kepsilon(
         .all(|value| value.is_finite())
     {
         return Err(CfdError::new(
-            "solver/non-finite",
+            CfdErrorKind::SolverNonFinite,
             "k-epsilon transport produced NaN or Inf; reduce dt or lower the initial k and epsilon",
         ));
     }
@@ -2607,7 +2605,10 @@ fn check_explicit_stability(
         }
     }
     if let Some(issue) = report.issues.first() {
-        return Err(CfdError::new(issue.code.clone(), issue.message.clone()));
+        return Err(CfdError::new(
+            CfdErrorKind::from_code(&issue.code).expect("validation issue code must be known"),
+            issue.message.clone(),
+        ));
     }
     check_porous_stability(model, max_speed, model.time.dt)
 }
@@ -2617,8 +2618,7 @@ fn check_explicit_stability(
 fn check_porous_stability(model: &Model, max_speed: f64, dt: f64) -> Result<(), CfdError> {
     let rate = porous_rate(model, max_speed);
     if rate > 0.0 && rate * dt > 1.0 {
-        return Err(CfdError::new(
-            "solver/unstable",
+        return Err(CfdError::new(CfdErrorKind::SolverUnstable,
             format!(
                 "explicit porous drag is unstable: (ν/K + C_F·|U|/√K)·dt = {:.3} > 1; reduce dt or increase the permeability",
                 rate * dt
@@ -3053,13 +3053,13 @@ pub fn transport_thermal_with_sources(
     };
     if !density.is_finite() || density <= 0.0 {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "density must be a finite positive number",
         ));
     }
     if !thermal.specific_heat.is_finite() || thermal.specific_heat <= 0.0 {
         return Err(CfdError::new(
-            "thermal/invalid",
+            CfdErrorKind::ThermalInvalid,
             "thermal.specificHeat must be a finite positive number",
         ));
     }
@@ -3138,26 +3138,25 @@ fn scalar_step(
 ) -> Result<(), CfdError> {
     if !dt.is_finite() || dt <= 0.0 {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "dt must be a finite positive number",
         ));
     }
     if !kappa.is_finite() || kappa < 0.0 {
         return Err(CfdError::new(
-            "scalar/invalid",
+            CfdErrorKind::ScalarInvalid,
             "scalar.diffusivity must be a finite non-negative number",
         ));
     }
     if temperature.len() != mesh.pressure_count() {
         return Err(CfdError::new(
-            "solver/invalid",
+            CfdErrorKind::SolverInvalid,
             "scalar array length does not match the mesh",
         ));
     }
     let diffusion_number = kappa * dt * (1.0 / (mesh.dx * mesh.dx) + 1.0 / (mesh.dy * mesh.dy));
     if diffusion_number > 0.5 {
-        return Err(CfdError::new(
-            "solver/unstable",
+        return Err(CfdError::new(CfdErrorKind::SolverUnstable,
             format!("explicit scalar diffusion is unstable: κ·dt·(1/dx²+1/dy²) = {diffusion_number:.3} > 0.5"),
         ));
     }
@@ -3231,7 +3230,7 @@ fn scalar_step(
     temperature.copy_from_slice(&next);
     if !temperature.iter().all(|value| value.is_finite()) {
         return Err(CfdError::new(
-            "solver/non-finite",
+            CfdErrorKind::SolverNonFinite,
             "scalar transport produced NaN or Inf; reduce dt or lower diffusivity",
         ));
     }
@@ -3635,7 +3634,7 @@ fn locate_probes(mesh: &Mesh, model: &Model) -> Result<Vec<(usize, usize)>, CfdE
             let j = ((probe.y / mesh.dy).floor() as isize).clamp(0, mesh.ny as isize - 1) as usize;
             if mesh.is_solid(i, j) {
                 return Err(CfdError::new(
-                    "probe/invalid",
+                    CfdErrorKind::ProbeInvalid,
                     format!(
                         "probe ({}, {}) lands in a solid cell; move it into the fluid",
                         probe.x, probe.y

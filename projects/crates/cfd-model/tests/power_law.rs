@@ -162,7 +162,7 @@ fn invalid_viscosity_models_and_parameters_are_rejected() {
     )
     .expect("document parses");
     let error = unknown.validate().expect_err("unknown model");
-    assert_eq!(error.code, "fluid/invalid-viscosity-model");
+    assert_eq!(error.code(), "fluid/invalid-viscosity-model");
 
     for (consistency, power, min, max) in [
         (None, Some(0.7), None, None),
@@ -180,7 +180,7 @@ fn invalid_viscosity_models_and_parameters_are_rejected() {
         model.fluid.min_viscosity = min;
         model.fluid.max_viscosity = max;
         let error = model.validate().expect_err("invalid power law");
-        assert_eq!(error.code, "fluid/invalid-viscosity");
+        assert_eq!(error.code(), "fluid/invalid-viscosity");
     }
 }
 
@@ -203,7 +203,7 @@ fn failed_update_does_not_write_the_document() {
             None,
         )
         .expect_err("missing consistency");
-    assert_eq!(error.code, "fluid/invalid-viscosity");
+    assert_eq!(error.code(), "fluid/invalid-viscosity");
     assert_eq!(std::fs::read(&path).expect("read after"), before);
 
     let error = session
@@ -217,7 +217,7 @@ fn failed_update_does_not_write_the_document() {
             None,
         )
         .expect_err("unknown model");
-    assert_eq!(error.code, "fluid/invalid-viscosity-model");
+    assert_eq!(error.code(), "fluid/invalid-viscosity-model");
     assert_eq!(std::fs::read(&path).expect("read after unknown"), before);
 
     let summary = session

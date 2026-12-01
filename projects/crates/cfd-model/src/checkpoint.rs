@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::Model;
 use crate::solver::Solution;
-use crate::CfdError;
+use crate::{CfdError, CfdErrorKind};
 
 /// Identifier stored in the `format` field of a checkpoint.
 pub const CHECKPOINT_FORMAT: &str = "open-cfd-checkpoint";
@@ -88,13 +88,13 @@ impl Checkpoint {
     pub fn load(path: &Path) -> Result<Self, CfdError> {
         let text = fs::read_to_string(path).map_err(|error| {
             CfdError::new(
-                "checkpoint/io",
+                CfdErrorKind::CheckpointIo,
                 format!("cannot read checkpoint {}: {error}", path.display()),
             )
         })?;
         let checkpoint: Self = serde_json::from_str(&text).map_err(|error| {
             CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 format!("cannot parse checkpoint {}: {error}", path.display()),
             )
         })?;
@@ -107,7 +107,7 @@ impl Checkpoint {
         self.validate_self()?;
         let body = serde_json::to_string_pretty(self).map_err(|error| {
             CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 format!("cannot serialize checkpoint: {error}"),
             )
         })?;
@@ -115,7 +115,7 @@ impl Checkpoint {
             if !parent.as_os_str().is_empty() {
                 fs::create_dir_all(parent).map_err(|error| {
                     CfdError::new(
-                        "checkpoint/io",
+                        CfdErrorKind::CheckpointIo,
                         format!("cannot create {}: {error}", parent.display()),
                     )
                 })?;
@@ -123,7 +123,7 @@ impl Checkpoint {
         }
         fs::write(path, body + "\n").map_err(|error| {
             CfdError::new(
-                "checkpoint/io",
+                CfdErrorKind::CheckpointIo,
                 format!("cannot write checkpoint {}: {error}", path.display()),
             )
         })
@@ -133,7 +133,7 @@ impl Checkpoint {
     pub fn validate_self(&self) -> Result<(), CfdError> {
         if self.format != CHECKPOINT_FORMAT {
             return Err(CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 format!(
                     "checkpoint format `{}` is not `{CHECKPOINT_FORMAT}`",
                     self.format
@@ -142,7 +142,7 @@ impl Checkpoint {
         }
         if self.version != CHECKPOINT_VERSION {
             return Err(CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 format!(
                     "checkpoint version {} is not supported; expected {CHECKPOINT_VERSION}",
                     self.version
@@ -151,7 +151,7 @@ impl Checkpoint {
         }
         if self.mesh.nx == 0 || self.mesh.ny == 0 {
             return Err(CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 "checkpoint mesh dimensions must be positive",
             ));
         }
@@ -159,13 +159,13 @@ impl Checkpoint {
             || !(self.mesh.length_y.is_finite() && self.mesh.length_y > 0.0)
         {
             return Err(CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 "checkpoint mesh lengths must be finite and positive",
             ));
         }
         if !(self.steps == 0 || self.dt.is_finite() && self.dt > 0.0) || !self.time.is_finite() {
             return Err(CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 "checkpoint time and dt must be finite, with dt > 0 after the first step",
             ));
         }
@@ -173,8 +173,7 @@ impl Checkpoint {
         let v_count = self.mesh.nx * (self.mesh.ny + 1);
         let p_count = self.mesh.nx * self.mesh.ny;
         if self.u.len() != u_count || self.v.len() != v_count || self.p.len() != p_count {
-            return Err(CfdError::new(
-                "checkpoint/invalid",
+            return Err(CfdError::new(CfdErrorKind::CheckpointInvalid,
                 format!(
                     "checkpoint arrays do not match the mesh: u={}, v={}, p={}, expected {u_count}, {v_count}, {p_count}",
                     self.u.len(),
@@ -189,7 +188,7 @@ impl Checkpoint {
             .is_some_and(|field| field.len() != p_count)
         {
             return Err(CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 "checkpoint scalar array does not match the mesh",
             ));
         }
@@ -202,7 +201,7 @@ impl Checkpoint {
             .all(|value| value.is_finite());
         if !finite {
             return Err(CfdError::new(
-                "checkpoint/invalid",
+                CfdErrorKind::CheckpointInvalid,
                 "checkpoint contains NaN or Inf",
             ));
         }
@@ -217,8 +216,7 @@ impl Checkpoint {
             || (self.mesh.length_x - model.mesh.length_x).abs() > 1e-12
             || (self.mesh.length_y - model.mesh.length_y).abs() > 1e-12
         {
-            return Err(CfdError::new(
-                "checkpoint/mismatch",
+            return Err(CfdError::new(CfdErrorKind::CheckpointMismatch,
                 format!(
                     "checkpoint mesh {}x{} over {}x{} does not match the case mesh {}x{} over {}x{}",
                     self.mesh.nx,
@@ -234,7 +232,7 @@ impl Checkpoint {
         }
         if self.temperature.is_some() != model.scalar.is_some() {
             return Err(CfdError::new(
-                "checkpoint/mismatch",
+                CfdErrorKind::CheckpointMismatch,
                 "checkpoint scalar state does not match the scalar configuration of the case",
             ));
         }

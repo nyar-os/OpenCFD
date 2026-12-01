@@ -53,7 +53,7 @@ mod session;
 mod solver;
 
 pub use crate::checkpoint::{Checkpoint, CheckpointMesh, CHECKPOINT_FORMAT, CHECKPOINT_VERSION};
-pub use crate::error::CfdError;
+pub use crate::error::{CfdError, CfdErrorKind};
 pub use crate::export::{
     export_coefficients, export_contours, export_csv, export_csv_with_layout, export_forces,
     export_probes, export_profile, export_residuals, export_statistics, export_streamlines,
